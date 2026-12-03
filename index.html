@@ -40,19 +40,21 @@ body{background:var(--bg-dark);color:var(--text-main);min-height:100vh;padding:1
 .view-title{font-size:1.3rem;font-weight:bold;margin-bottom:16px}
 .table-actions{margin-bottom:16px}
 .table-responsive{width:100%;overflow-x:auto}
-table{width:100%;border-collapse:collapse}
+table{width:100%;border-collapse:collapse;table-layout:auto}
 th{background:#0f172a;color:var(--text-main);padding:8px 8px;font-size:.8rem;text-align:left;border-bottom:2px solid var(--border-color);white-space:nowrap}
-td{padding:6px 8px;border-bottom:1px solid var(--border-color);vertical-align:middle;height:42px}
-input[type=text],select{background:var(--input-bg);border:1px solid var(--primary);color:var(--text-main);padding:5px 8px;border-radius:4px;font-size:.8rem;width:100%;min-width:120px;outline:none;height:30px}
+td{padding:6px 8px;border-bottom:1px solid var(--border-color);vertical-align:middle;height:auto;min-height:42px;white-space:normal;word-break:break-word}
+input[type=text],select{background:var(--input-bg);border:1px solid var(--primary);color:var(--text-main);padding:5px 8px;border-radius:4px;font-size:.8rem;min-width:80px;outline:none;height:auto;min-height:30px;width:auto;max-width:none;box-sizing:border-box;field-sizing:content}
+input[type=text]{white-space:nowrap}
 input[type=text]:disabled{background:var(--input-disabled-bg)!important;border:1px solid transparent!important;color:var(--text-main)}
-select{cursor:pointer}
+select{cursor:pointer;min-width:120px}
 select:disabled{background:var(--input-disabled-bg)!important;border:1px solid transparent!important;color:var(--text-main);opacity:1;cursor:default}
 .action-cell{display:flex;gap:4px;align-items:center;flex-wrap:nowrap}
 .btn-icon{background:#334155;border:none;color:#fff;width:28px;height:28px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:.85rem}
 .btn-icon.edit{background:#f59e0b}.btn-icon.save{background:var(--primary)}.btn-icon.cancel{background:#64748b}.btn-icon.delete{background:var(--accent-red)}
 .saving-msg{position:fixed;bottom:20px;right:20px;background:var(--primary);color:#fff;padding:10px 18px;border-radius:8px;font-weight:600;z-index:9998;display:none;box-shadow:0 4px 12px rgba(0,0,0,.3)}
 tr.editing td{height:auto;padding-top:8px;padding-bottom:8px}
-input.trabajo-input{min-width:140px}
+input.trabajo-input{min-width:120px}
+input.date-input{min-width:110px}
 #load-error{display:none;text-align:center;max-width:420px;padding:0 20px}
 #load-error p{margin-bottom:12px;color:#fca5a5;font-size:1rem}
 .row-check{width:20px;height:20px;accent-color:var(--primary);cursor:pointer}
@@ -320,6 +322,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
       if (input) {
         input.value = val || '';
         if (input.classList.contains('date-input')) applyDateMask(input);
+        autosizeInput(input);
       }
       if (select) {
         select.value = val || '';
@@ -398,6 +401,26 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     rows.forEach(function (tr) {
       exitEditMode(tr, restore);
     });
+  }
+
+  /* ===================== AUTO-TAMAÑO DE CELDAS ===================== */
+  function autosizeInput(input) {
+    if (!input || input.tagName !== 'INPUT') return;
+    // Mide el texto real y ajusta el ancho para verlo completo
+    var style = window.getComputedStyle(input);
+    var canvas = autosizeInput._c || (autosizeInput._c = document.createElement('canvas'));
+    var ctx = canvas.getContext('2d');
+    ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+    var text = input.value || input.placeholder || '';
+    var w = Math.ceil(ctx.measureText(text).width) + 28; // padding + margen
+    if (input.classList.contains('date-input')) w = Math.max(w, 110);
+    if (input.classList.contains('trabajo-input')) w = Math.max(w, 120);
+    w = Math.max(w, 80);
+    input.style.width = w + 'px';
+  }
+
+  function autosizeAll(root) {
+    (root || document).querySelectorAll('input[type=text]').forEach(autosizeInput);
   }
 
   /* ===================== MÁSCARA DE FECHA ===================== */
@@ -829,6 +852,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
       tr.querySelectorAll('input.date-input').forEach(function (inp) {
         applyDateMask(inp);
       });
+      tr.querySelectorAll('input[type=text]').forEach(autosizeInput);
     });
     updateBulkBar();
   }
@@ -884,6 +908,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     tbody.appendChild(tr);
 
     editingRows.set(tr, snapshotRow(tr));
+    tr.querySelectorAll('input[type=text]').forEach(autosizeInput);
     tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
@@ -1066,8 +1091,11 @@ input.date-input::placeholder{color:#64748b;opacity:1}
 
   /* ===================== EVENTOS ===================== */
   document.addEventListener('input', function (e) {
-    if (e.target.classList && e.target.classList.contains('date-input')) {
-      applyDateMask(e.target);
+    if (e.target.tagName === 'INPUT' && e.target.type === 'text') {
+      if (e.target.classList && e.target.classList.contains('date-input')) {
+        applyDateMask(e.target);
+      }
+      autosizeInput(e.target);
     }
   });
 
