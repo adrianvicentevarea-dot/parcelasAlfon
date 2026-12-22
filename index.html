@@ -522,62 +522,99 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     return validateExplotacion(data).length === 0;
   }
 
-  // Orden de columnas en hoja "Registro explotación"
-  // A Nombre, B Nº, C NIF, D Nacional, E Autonómico, F REGEPA, G Dirección, H Localidad, I CP, J Provincia, K Fijo, L Móvil, M email, N Fecha apertura, O Titular línea, P Fecha firma
-  function explotacionToSheetRow(d) {
-    return [
-      d.nombre || '',
-      d.numero || '',
-      d.nif || '',
-      d['reg-nacional'] || '',
-      d['reg-autonomico'] || '',
-      d.regepa || '',
-      d.direccion || '',
-      d.localidad || '',
-      d.cpostal || '',
-      d.provincia || '',
-      d['tel-fijo'] || '',
-      d['tel-movil'] || '',
-      d.email || '',
-      d['fecha-apertura'] || '',
-      d['titular-linea'] || d.nombre || '',
-      d['firma-fecha'] || ''
-    ];
+  // Mapeo campo app <-> cabecera exacta de la hoja "Registro explotación"
+  var EXP_SHEET_HEADERS = {
+    'nombre': 'Nombre de la explotación / titular',
+    'numero': 'Nº',
+    'nif': 'NIF',
+    'reg-nacional': 'Nº Registro de Explotaciones Nacional',
+    'reg-autonomico': 'Nº Registro de Explotaciones Autonómico',
+    'regepa': 'Nº Código REGEPA',
+    'direccion': 'Dirección',
+    'localidad': 'Localidad',
+    'cpostal': 'C. Postal',
+    'provincia': 'Provincia',
+    'tel-fijo': 'Teléfono fijo',
+    'tel-movil': 'Teléfono móvil',
+    'email': 'e-mail',
+    'fecha-apertura': 'Fecha apertura',
+    'titular-linea': 'Explotación / Titular de la explotación'
+  };
+
+  function normalizeHeader(h) {
+    return String(h || '').toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  function findHeaderIndex(headers, wanted) {
+    var w = normalizeHeader(wanted);
+    var list = headers || [];
+    for (var i = 0; i < list.length; i++) {
+      var h = normalizeHeader(list[i]);
+      if (h === w) return i;
+      // coincidencia flexible
+      if (w.indexOf('regepa') >= 0 && h.indexOf('regepa') >= 0) return i;
+      if (w.indexOf('nacional') >= 0 && h.indexOf('nacional') >= 0) return i;
+      if (w.indexOf('autonom') >= 0 && h.indexOf('autonom') >= 0) return i;
+      if (w === 'nº' || w === 'n°' || w === 'no') {
+        if (h === 'nº' || h === 'n°' || h === 'no' || h === 'n') return i;
+      }
+      if (w.indexOf('nombre de la explot') >= 0 && h.indexOf('nombre') >= 0 && h.indexOf('explot') >= 0) return i;
+      if (w.indexOf('telefono fijo') >= 0 && h.indexOf('fijo') >= 0) return i;
+      if (w.indexOf('telefono movil') >= 0 && (h.indexOf('movil') >= 0 || h.indexOf('móvil') >= 0)) return i;
+      if (w === 'e-mail' && (h.indexOf('mail') >= 0 || h.indexOf('correo') >= 0)) return i;
+      if (w.indexOf('c. postal') >= 0 && h.indexOf('postal') >= 0) return i;
+    }
+    return -1;
   }
 
   function sheetRowToExplotacion(headers, row) {
     if (!row) return null;
-    function col() {
-      // by index matching our write order if headers unknown
-      return {
-        nombre: row[0], numero: row[1], nif: row[2],
-        'reg-nacional': row[3], 'reg-autonomico': row[4], regepa: row[5],
-        direccion: row[6], localidad: row[7], cpostal: row[8], provincia: row[9],
-        'tel-fijo': row[10], 'tel-movil': row[11], email: row[12],
-        'fecha-apertura': row[13], 'titular-linea': row[14], 'firma-fecha': row[15]
-      };
+    var out = {};
+    Object.keys(EXP_SHEET_HEADERS).forEach(function (field) {
+      var idx = findHeaderIndex(headers, EXP_SHEET_HEADERS[field]);
+      out[field] = idx >= 0 && row[idx] != null ? String(row[idx]).trim() : '';
+    });
+    // Fallback por posición si no hubo cabeceras útiles
+    var any = Object.keys(out).some(function (k) { return out[k]; });
+    if (!any && row.length) {
+      out.nombre = row[0] != null ? String(row[0]) : '';
+      out.numero = row[1] != null ? String(row[1]) : '';
+      out.nif = row[2] != null ? String(row[2]) : '';
+      out['reg-nacional'] = row[3] != null ? String(row[3]) : '';
+      out['reg-autonomico'] = row[4] != null ? String(row[4]) : '';
+      out.regepa = row[5] != null ? String(row[5]) : '';
+      out.direccion = row[6] != null ? String(row[6]) : '';
+      out.localidad = row[7] != null ? String(row[7]) : '';
+      out.cpostal = row[8] != null ? String(row[8]) : '';
+      out.provincia = row[9] != null ? String(row[9]) : '';
+      out['tel-fijo'] = row[10] != null ? String(row[10]) : '';
+      out['tel-movil'] = row[11] != null ? String(row[11]) : '';
+      out.email = row[12] != null ? String(row[12]) : '';
     }
-    // Si la hoja aún no tiene REGEPA (formato antiguo del usuario), adaptar
-    var h = (headers || []).map(function (x) { return String(x || '').toLowerCase(); });
-    if (h.length && h.join(' ').indexOf('regepa') < 0) {
-      // A Nombre B Nº C NIF D Nac E Aut F Dir G Loc H CP I Prov J Fijo K Móvil L email
-      return {
-        nombre: row[0], numero: row[1], nif: row[2],
-        'reg-nacional': row[3], 'reg-autonomico': row[4], regepa: '',
-        direccion: row[5], localidad: row[6], cpostal: row[7], provincia: row[8],
-        'tel-fijo': row[9], 'tel-movil': row[10], email: row[11],
-        'fecha-apertura': '', 'titular-linea': row[0], 'firma-fecha': ''
-      };
-    }
-    return col();
+    if (!out['titular-linea'] && out.nombre) out['titular-linea'] = out.nombre;
+    return out;
   }
 
   function saveExplotacionToExcel(data) {
     return new Promise(function (resolve, reject) {
+      // Enviar mapa campo->valor; el Apps Script lo escribe según cabeceras de la hoja
+      var fields = {};
+      Object.keys(EXP_SHEET_HEADERS).forEach(function (k) {
+        fields[k] = data[k] != null ? data[k] : '';
+      });
+      if (!fields['titular-linea'] && fields.nombre) fields['titular-linea'] = fields.nombre;
       var payload = {
         action: 'saveExplotacion',
-        values: explotacionToSheetRow(data),
-        data: data
+        fields: fields,
+        // compat: también fila en orden A-M
+        values: [
+          fields.nombre, fields.numero, fields.nif,
+          fields['reg-nacional'], fields['reg-autonomico'], fields.regepa,
+          fields.direccion, fields.localidad, fields.cpostal, fields.provincia,
+          fields['tel-fijo'], fields['tel-movil'], fields.email
+        ]
       };
       var xhr = new XMLHttpRequest();
       xhr.open('POST', WEB_APP_URL, true);
@@ -1258,14 +1295,16 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     };
 
     // Cargar datos de explotación desde Excel si existen
+    // Solo la hoja "Registro explotación" (no otras)
     var regKey = findKey(function (k) {
-      return k.indexOf('registro explot') >= 0 || k.indexOf('explotacion') >= 0 || k.indexOf('explotación') >= 0;
+      return k.indexOf('registro explot') >= 0;
     });
     if (regKey && data[regKey] && data[regKey].length > 1) {
       var headers = data[regKey][0];
       var row = data[regKey][1];
       var fromSheet = sheetRowToExplotacion(headers, row);
-      if (fromSheet && fromSheet.nombre && fromSheet.nif) {
+      // Si hay datos en Excel, prevalecen sobre la caché local
+      if (fromSheet && (fromSheet.nombre || fromSheet.nif || fromSheet.regepa)) {
         saveExplotacion(fromSheet);
         updateHomeUserBar();
       }
